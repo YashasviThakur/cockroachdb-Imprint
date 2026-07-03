@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.env*
+!.env.example
+npm-debug.log
+README.md
+MIGRATION.md
+vscode-extension
+extension
+mcp/node_modules
+*.mp4

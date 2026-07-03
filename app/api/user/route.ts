@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateUser, updateUserApiKey, setSyncEnabled, updateUserProfile } from "@/lib/dynamodb";
+import { getOrCreateUser, updateUserApiKey, setSyncEnabled, updateUserProfile } from "@/lib/cockroach";
 import { encryptApiKey } from "@/lib/crypto";
 import { requireOwner } from "@/lib/authz";
 

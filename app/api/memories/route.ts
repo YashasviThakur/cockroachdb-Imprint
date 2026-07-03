@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMemories, saveMemory, searchMemories, deleteMemory, updateMemory, getCustomProjects, saveCustomProjects, Topic } from "@/lib/dynamodb";
+import { getMemories, saveMemory, searchMemories, deleteMemory, updateMemory, getCustomProjects, saveCustomProjects, vectorSearchMemories, getPinnedMemories, Topic } from "@/lib/cockroach";
 import { extractMemories, ExtractedMemory } from "@/lib/extract";
 import { detectSemanticContradictions } from "@/lib/contradiction";
 import { rankMemories } from "@/lib/rank";
 import { getMemoryPool, invalidateMemoryPool } from "@/lib/pool";
 import { embed, cosineSimilarity } from "@/lib/embeddings";
 import { optimizeContext } from "@/lib/context-optimizer";
-import type { Memory } from "@/lib/dynamodb";
+import type { Memory } from "@/lib/cockroach";
 
 // Merge all pinned memories into a result set (pinned first, de-duplicated by id).
 // Pinned = "always remember", so they must survive any relevance/limit filtering.
@@ -82,74 +82,40 @@ export async function GET(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
 
   try {
-    // Semantic search: embed the query, rank by cosine similarity
+    // Semantic search: rank via the CockroachDB distributed vector index (ANN),
+    // unioned with a keyword pass so memories saved without an embedding (e.g.
+    // Jina was down) are still recallable. Pinned are always included.
     if (semantic && process.env.JINA_API_KEY) {
-      const all = await getMemories(userId, undefined, 200);
-      let queryEmbedding: number[];
+      const pinned = await getPinnedMemories(userId);
+      let queryEmbedding: number[] | null = null;
       try {
         queryEmbedding = await embed(semantic, process.env.JINA_API_KEY, "retrieval.query");
       } catch {
-        // Embedding failed — fall through to keyword search (pinned always included)
-        const kw = all.filter(m =>
-          semantic.toLowerCase().split(/\s+/).some(w =>
-            m.content.toLowerCase().includes(w) || m.keywords.some(k => k.toLowerCase().includes(w))
-          )
-        );
-        return NextResponse.json({ memories: lite(withPinned(all, kw).slice(0, 25)) });
+        queryEmbedding = null;
       }
 
-      const queryWords = semantic.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-      const withScores = all.map(m => {
-        let score: number;
-        if (m.embedding) {
-          score = cosineSimilarity(queryEmbedding, m.embedding);
-        } else {
-          // Keyword fallback for memories saved without embeddings (e.g. Jina was down)
-          const hits = queryWords.filter(w =>
-            m.content.toLowerCase().includes(w) ||
-            (m.keywords || []).some((k: string) => k.toLowerCase().includes(w))
-          ).length;
-          score = hits > 0 ? 0.25 + (hits / Math.max(queryWords.length, 1)) * 0.25 : 0;
-        }
-        return { m, score };
-      });
-
-      // AI fallback: ask Groq to identify relevant memories that scored 0
-      const zeroItems = withScores.filter(x => x.score === 0);
-      if (zeroItems.length > 0 && process.env.GROQ_API_KEY) {
-        try {
-          const candidates = zeroItems.slice(0, 60)
-            .map((x, i) => `${i}: ${x.m.content}`).join("\n");
-          const aiRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            headers: { "Authorization": `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              model: "llama-3.1-8b-instant",
-              messages: [{ role: "user", content: `Query: "${semantic}"\n\nWhich of these memory entries are relevant to the query? Reply with ONLY comma-separated indices (e.g. "0,3,7") or the word "none":\n${candidates}` }],
-              max_tokens: 60,
-              temperature: 0,
-            }),
-          });
-          const aiData = await aiRes.json();
-          const text = (aiData.choices?.[0]?.message?.content || "").trim();
-          if (text && text !== "none") {
-            text.split(",")
-              .map((s: string) => parseInt(s.trim()))
-              .filter((n: number) => !isNaN(n) && n < zeroItems.length)
-              .forEach((idx: number) => { zeroItems[idx].score = 0.15; });
-          }
-        } catch {}
+      if (!queryEmbedding) {
+        // Embedding failed — keyword search only (pinned always included).
+        const kw = await searchMemories(userId, semantic, 25);
+        return NextResponse.json({ memories: lite(rankMemories(withPinned(pinned, kw))) });
       }
 
-      const scored = withScores
-        .filter(x => x.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 30)
-        .map(x => x.m);
+      // Vector-index hits (embedded rows) + keyword hits (covers un-embedded rows).
+      const [vec, kw] = await Promise.all([
+        vectorSearchMemories(userId, queryEmbedding, 30),
+        searchMemories(userId, semantic, 15),
+      ]);
+      const seen = new Set<string>();
+      const merged: Memory[] = [];
+      for (const m of [...vec, ...kw]) {
+        if (seen.has(m.memoryId)) continue;
+        seen.add(m.memoryId);
+        merged.push(m);
+      }
 
       // Pinned memories are "always remember" — guarantee they're present even
       // if they didn't score into the top matches for this particular query.
-      return NextResponse.json({ memories: lite(rankMemories(withPinned(all, scored))) });
+      return NextResponse.json({ memories: lite(rankMemories(withPinned(pinned, merged.slice(0, 30)))) });
     }
 
     // Keyword search

@@ -1,5 +1,14 @@
 # Imprint — Persistent Memory for Every AI Coding IDE
 
+> 🪳 **CockroachDB × AWS Hackathon build.** This edition runs Imprint's memory
+> layer on **CockroachDB** — embeddings stored in a `VECTOR(1024)` column and
+> retrieved by CockroachDB's **distributed vector index** for semantic recall,
+> with row-level TTL for memory expiry — deployed on **AWS** (App Runner / ECS).
+> See **[MIGRATION.md](MIGRATION.md)** for the DynamoDB→CockroachDB port and
+> **[deploy/aws.md](deploy/aws.md)** for the AWS + CockroachDB Cloud MCP setup.
+> Sections below describing DynamoDB/Vercel reflect the original design; the
+> current storage architecture is CockroachDB.
+
 > Your AI coding assistant finally remembers you — across every IDE you use.
 
 Imprint gives AI coding assistants a persistent memory that survives across every session. Work naturally — Imprint silently extracts the durable facts, **stores them locally on your machine** (working offline, no account required), and injects the relevant ones back into your next session. Opt into cloud sync and a fact you teach in one IDE becomes available in the others; leave it off and nothing ever leaves your computer.
@@ -255,11 +264,11 @@ flowchart TB
 |---|---|
 | Local store | Zero-dependency JSON at `~/.imprint` · cross-process lock · optional AES-256-GCM |
 | Sync | Best-effort bidirectional reconcile (tombstones + cloud-id reconciliation) |
-| Cloud database | AWS DynamoDB (single-table) — optional mirror, per-user toggle |
-| Frontend + Dashboard | Next.js 16 (App Router), Vercel |
+| Cloud database | **CockroachDB Cloud** — relational store with `VECTOR(1024)` embeddings + distributed vector index + row-level TTL |
+| Hosting | Next.js 16 (App Router) container on **AWS** (App Runner / ECS Fargate) |
 | Auth | NextAuth (Auth.js) — Google OAuth |
 | Memory extraction | Groq API (llama-3.3-70b) + regex fallback |
-| Embeddings | Jina AI (1024-dim, cloud) · optional on-device all-MiniLM-L6-v2 (local) |
+| Embeddings | Jina AI (1024-dim) — stored & searched in CockroachDB's vector index · optional on-device all-MiniLM-L6-v2 (local) |
 | MCP Server | Node.js, @modelcontextprotocol/sdk |
 
 ---

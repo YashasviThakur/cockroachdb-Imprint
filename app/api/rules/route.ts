@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMemoryRules, saveMemoryRules, addMemoryRule, updateMemoryRule, deleteMemoryRule } from "@/lib/dynamodb";
+import { getMemoryRules, saveMemoryRules, addMemoryRule, updateMemoryRule, deleteMemoryRule } from "@/lib/cockroach";
 
 // GET /api/rules?userId=
 export async function GET(req: NextRequest) {

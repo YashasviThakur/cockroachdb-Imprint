@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCustomProjects, saveCustomProjects } from "@/lib/dynamodb";
+import { getCustomProjects, saveCustomProjects } from "@/lib/cockroach";
 
 // GET /api/projects?userId=  → { projects }
 export async function GET(req: NextRequest) {

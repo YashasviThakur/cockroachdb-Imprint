@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { embed, cosineSimilarity } from "@/lib/embeddings";
+import { embed } from "@/lib/embeddings";
 import { getMemoryPool } from "@/lib/pool";
+import { vectorSearchMemories, getPinnedMemories, getMemories, type Memory } from "@/lib/cockroach";
 import { llmComplete } from "@/lib/llm";
 import { requireOwner } from "@/lib/authz";
 
@@ -37,33 +38,37 @@ export async function POST(req: NextRequest) {
     async start(controller) {
       const send = (o: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(o)}\n\n`));
       try {
-        const all = await getMemoryPool(userId, 1000);
-        if (!all.length) {
-          send({ type: "sources", sources: [] });
-          send({ type: "delta", text: "You don't have any memories saved yet." });
-          send({ type: "done" }); controller.close(); return;
-        }
-
-        // Rank by semantic similarity to the question (keyword fallback).
-        let ranked = all, embedded = false;
+        // Rank by semantic similarity using the CockroachDB vector index — no
+        // need to load the whole pool. Pinned memories are always in context.
+        let ranked: Memory[] = [], embedded = false;
+        const pinned = await getPinnedMemories(userId);
         if (process.env.JINA_API_KEY) {
           try {
             const qv = await embed(q, process.env.JINA_API_KEY, "retrieval.query");
-            ranked = [...all].sort((a, b) =>
-              (b.embedding ? cosineSimilarity(qv, b.embedding) : 0) -
-              (a.embedding ? cosineSimilarity(qv, a.embedding) : 0));
+            ranked = await vectorSearchMemories(userId, qv, 20);
             embedded = true;
-          } catch { /* fall through */ }
+          } catch { /* fall through to keyword */ }
         }
         if (!embedded) {
+          // Keyword fallback (Jina unavailable): rank the pool by word overlap.
+          const pool = await getMemoryPool(userId, 1000);
           const words = q.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-          ranked = [...all].sort((a, b) =>
+          ranked = [...pool].sort((a, b) =>
             words.filter(w => b.content.toLowerCase().includes(w)).length -
             words.filter(w => a.content.toLowerCase().includes(w)).length);
         }
 
+        if (!ranked.length && !pinned.length) {
+          // Nothing matched and nothing pinned — confirm the store is actually empty.
+          const any = await getMemories(userId, undefined, 1);
+          if (!any.length) {
+            send({ type: "sources", sources: [] });
+            send({ type: "delta", text: "You don't have any memories saved yet." });
+            send({ type: "done" }); controller.close(); return;
+          }
+        }
+
         // Query-relevant memories drive the citations; pinned are always in context.
-        const pinned = all.filter(m => m.pinned);
         const topRelevant = ranked.filter(m => !m.pinned).slice(0, 14);
         const seen = new Set<string>();
         const context = [...topRelevant, ...pinned]

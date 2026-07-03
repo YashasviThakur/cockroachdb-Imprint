@@ -1,4 +1,4 @@
-import { Memory } from "./dynamodb";
+import { Memory } from "./cockroach";
 
 // Decay constant: half-life ≈ 14 days (e^(-0.05 * 14) ≈ 0.5)
 const LAMBDA = 0.05;

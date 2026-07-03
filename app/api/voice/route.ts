@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { saveMemory } from "@/lib/dynamodb";
+import { saveMemory } from "@/lib/cockroach";
 import { extractMemories } from "@/lib/extract";
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";

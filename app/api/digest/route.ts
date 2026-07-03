@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ddb } from "@/lib/dynamodb";
-import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-
-const TABLE = process.env.DYNAMODB_TABLE || "imprint-memories";
+import { getMemories } from "@/lib/cockroach";
 
 interface DigestMemory {
   memoryId: string;
@@ -17,14 +14,7 @@ export async function POST(req: NextRequest) {
   const { userId, email } = await req.json();
   if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
 
-  const res = await ddb.send(new QueryCommand({
-    TableName: TABLE,
-    KeyConditionExpression: "userId = :u",
-    ExpressionAttributeValues: { ":u": userId },
-    ScanIndexForward: false,
-  }));
-
-  const all: DigestMemory[] = (res.Items ?? []) as DigestMemory[];
+  const all = (await getMemories(userId, undefined, 2000)) as unknown as DigestMemory[];
   const now = Date.now();
 
   const pinned = all.filter(m => m.pinned);

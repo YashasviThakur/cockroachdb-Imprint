@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createOrg, getOrg, addOrgMember, getOrgMemories, getMergedMemories } from "@/lib/dynamodb";
+import { createOrg, getOrg, addOrgMember, getOrgMemories, getMergedMemories } from "@/lib/cockroach";
 import { v4 as uuidv4 } from "uuid";
 
 // POST /api/org — create org

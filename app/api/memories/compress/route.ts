@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMemories, saveMemory, deleteMemory, Topic } from "@/lib/dynamodb";
+import { getMemories, saveMemory, deleteMemory, Topic } from "@/lib/cockroach";
 import { compressMemories } from "@/lib/compress";
 
 // POST /api/memories/compress

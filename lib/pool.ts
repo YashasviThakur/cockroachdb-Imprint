@@ -1,19 +1,19 @@
-import { getMemories } from "./dynamodb";
-import type { Memory } from "./dynamodb";
+import { getMemories } from "./cockroach";
+import type { Memory } from "./cockroach";
 
 // Per-instance, short-TTL cache of a user's memory pool (embeddings included).
-// Both contradiction detection (on every save) and ask-your-memory fetch the
-// whole pool to rank by embedding similarity — this avoids re-querying ~1000
-// rows from DynamoDB on every call within a burst (e.g. a stop-hook firing
-// repeatedly, or several questions in a row).
+// Used by the WRITE path (contradiction detection + dedup + project auto-tagging
+// on every save), which needs a broad set of existing memories in one pass —
+// this avoids re-querying ~1000 rows on every call within a burst (e.g. a
+// stop-hook firing repeatedly).
 //
 // TTL is short and the pool is invalidated on write (see invalidateMemoryPool),
 // so the writer always sees fresh data; only unrelated concurrent reads within
 // the window see slightly stale data, which is fine for best-effort ranking.
 //
-// NOTE: this is the no-cost interim. The real fix for very large stores is a
-// managed vector index (e.g. Upstash Vector's free tier) so we never load the
-// whole pool — deferred deliberately to avoid adding a paid external service.
+// NOTE: read paths (semantic search in api/memories, ask-your-memory in api/ask)
+// no longer use this pool — they rank via the CockroachDB distributed vector
+// index (vectorSearchMemories in lib/cockroach.ts) and never load the whole pool.
 const TTL_MS = 15 * 1000;
 const cache = new Map<string, { mems: Memory[]; ts: number }>();
 

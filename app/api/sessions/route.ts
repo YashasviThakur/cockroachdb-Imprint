@@ -1,23 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  PutCommand,
-  QueryCommand,
-  UpdateCommand,
-} from "@aws-sdk/lib-dynamodb";
-
-const client = DynamoDBDocumentClient.from(
-  new DynamoDBClient({
-    region: process.env.AWS_REGION || "us-east-1",
-    credentials: {
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-    },
-  })
-);
-
-const TABLE = process.env.DYNAMODB_MEMORIES_TABLE || "imprint-memories";
+import { listSessions, createSession, updateSession } from "@/lib/cockroach";
 
 // GET /api/sessions?userId=
 export async function GET(req: NextRequest) {
@@ -25,28 +7,15 @@ export async function GET(req: NextRequest) {
   if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
 
   try {
-    const result = await client.send(
-      new QueryCommand({
-        TableName: TABLE,
-        KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
-        ExpressionAttributeValues: {
-          ":pk": `USER#${userId}`,
-          ":prefix": "SESSION#",
-        },
-        ScanIndexForward: false, // newest first
-        Limit: 50,
-      })
-    );
-
-    const sessions = (result.Items || []).map((item) => ({
-      id: item.sessionId,
-      title: item.title || "Untitled session",
-      date: item.startedAt,
-      messageCount: item.messageCount || 0,
-      memoriesExtracted: item.memoriesExtracted || 0,
-      pinned: !!item.pinned,
+    const rows = await listSessions(userId, 50);
+    const sessions = rows.map((s) => ({
+      id: s.id,
+      title: s.title || "Untitled session",
+      date: s.startedAt,
+      messageCount: s.messageCount,
+      memoriesExtracted: s.memoriesExtracted,
+      pinned: s.pinned,
     }));
-
     return NextResponse.json({ sessions });
   } catch (err) {
     console.error("GET /api/sessions error:", err);
@@ -60,28 +29,18 @@ export async function POST(req: NextRequest) {
   const { userId, title, messageCount = 0, memoriesExtracted = 0 } = body;
   if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
 
-  const sessionId = crypto.randomUUID();
-  const startedAt = new Date().toISOString();
-
   try {
-    await client.send(
-      new PutCommand({
-        TableName: TABLE,
-        Item: {
-          PK: `USER#${userId}`,
-          SK: `SESSION#${startedAt}#${sessionId}`,
-          sessionId,
-          userId,
-          title: title || "New session",
-          startedAt,
-          messageCount,
-          memoriesExtracted,
-          pinned: false,
-        },
-      })
-    );
-
-    return NextResponse.json({ session: { id: sessionId, title, date: startedAt, messageCount, memoriesExtracted, pinned: false } });
+    const s = await createSession(userId, title, messageCount, memoriesExtracted);
+    return NextResponse.json({
+      session: {
+        id: s.id,
+        title: s.title,
+        date: s.startedAt,
+        messageCount: s.messageCount,
+        memoriesExtracted: s.memoriesExtracted,
+        pinned: s.pinned,
+      },
+    });
   } catch (err) {
     console.error("POST /api/sessions error:", err);
     return NextResponse.json({ error: "Failed to save session" }, { status: 500 });
@@ -91,26 +50,16 @@ export async function POST(req: NextRequest) {
 // PATCH /api/sessions — update title or pin
 export async function PATCH(req: NextRequest) {
   const body = await req.json();
-  const { userId, sessionId, startedAt, pinned, title } = body;
-  if (!userId || !sessionId || !startedAt) return NextResponse.json({ error: "userId, sessionId, startedAt required" }, { status: 400 });
+  const { userId, sessionId, pinned, title } = body;
+  if (!userId || !sessionId) return NextResponse.json({ error: "userId, sessionId required" }, { status: 400 });
 
-  const updateParts: string[] = [];
-  const values: Record<string, any> = {};
-
-  if (typeof pinned === "boolean") { updateParts.push("pinned = :pinned"); values[":pinned"] = pinned; }
-  if (title) { updateParts.push("title = :title"); values[":title"] = title; }
-
-  if (!updateParts.length) return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
+  const updates: { pinned?: boolean; title?: string } = {};
+  if (typeof pinned === "boolean") updates.pinned = pinned;
+  if (title) updates.title = title;
+  if (!Object.keys(updates).length) return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
 
   try {
-    await client.send(
-      new UpdateCommand({
-        TableName: TABLE,
-        Key: { PK: `USER#${userId}`, SK: `SESSION#${startedAt}#${sessionId}` },
-        UpdateExpression: `SET ${updateParts.join(", ")}`,
-        ExpressionAttributeValues: values,
-      })
-    );
+    await updateSession(userId, sessionId, updates);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("PATCH /api/sessions error:", err);

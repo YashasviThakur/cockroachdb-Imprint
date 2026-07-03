@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUserIdFromApiKey } from "@/app/api/keys/route";
-import { ddb } from "@/lib/dynamodb";
-import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-
-const TABLE = process.env.DYNAMODB_MEMORIES_TABLE || "imprint-memories";
+import { getUserIdFromApiKey, getMemories, type Topic } from "@/lib/cockroach";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -27,19 +23,10 @@ export async function GET(req: NextRequest) {
   const userId = await getUserIdFromApiKey(key);
   if (!userId) return NextResponse.json({ error: "Invalid or revoked API key" }, { status: 403, headers: CORS });
 
-  const topic  = req.nextUrl.searchParams.get("topic") ?? undefined;
+  const topic  = (req.nextUrl.searchParams.get("topic") ?? undefined) as Topic | undefined;
   const limit  = Math.min(Number(req.nextUrl.searchParams.get("limit") ?? "60"), 200);
 
-  const res = await ddb.send(new QueryCommand({
-    TableName: TABLE,
-    KeyConditionExpression: "PK = :pk",
-    ExpressionAttributeValues: { ":pk": `USER#${userId}` },
-    Limit: limit,
-    ScanIndexForward: false,
-  }));
-
-  let items = res.Items ?? [];
-  if (topic) items = items.filter(m => m.topic === topic);
+  const items = await getMemories(userId, topic, limit);
 
   return NextResponse.json({
     userId,

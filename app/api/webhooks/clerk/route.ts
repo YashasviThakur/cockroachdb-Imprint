@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Webhook } from "svix";
-import { ddb } from "@/lib/dynamodb";
-import { PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { upsertUserProfile } from "@/lib/cockroach";
 
-const USERS_TABLE = process.env.DYNAMODB_USERS_TABLE || "imprint-users";
-
-// ── Save / update user profile in DynamoDB ────────────────
+// ── Save / update user profile in CockroachDB ─────────────
 async function upsertUser(clerkUser: any) {
   const userId = clerkUser.id;
   const email = clerkUser.email_addresses?.[0]?.email_address || "";
@@ -15,43 +12,13 @@ async function upsertUser(clerkUser: any) {
   const imageUrl = clerkUser.image_url || clerkUser.profile_image_url || "";
   const provider = clerkUser.external_accounts?.[0]?.provider || "email";
 
-  const now = new Date().toISOString();
-
-  try {
-    await ddb.send(new PutCommand({
-      TableName: USERS_TABLE,
-      Item: {
-        PK: `USER#${userId}`,
-        SK: "PROFILE",
-        userId,
-        email,
-        fullName,
-        firstName,
-        lastName,
-        imageUrl,
-        provider,
-        tier: "free",
-        messageCount: 0,
-        resetDate: now,
-        createdAt: now,
-        updatedAt: now,
-      },
-      ConditionExpression: "attribute_not_exists(PK)",
-    }));
-  } catch {
-    // User already exists — update profile fields only
-    await ddb.send(new UpdateCommand({
-      TableName: USERS_TABLE,
-      Key: { PK: `USER#${userId}`, SK: "PROFILE" },
-      UpdateExpression: "SET email = :email, fullName = :name, imageUrl = :img, updatedAt = :now",
-      ExpressionAttributeValues: {
-        ":email": email,
-        ":name": fullName,
-        ":img": imageUrl,
-        ":now": now,
-      },
-    }));
-  }
+  await upsertUserProfile({
+    userId,
+    email,
+    name: fullName || undefined,
+    image: imageUrl || undefined,
+    provider,
+  });
 
   return { userId, email, fullName, imageUrl, provider };
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMemories, updateMemory } from "@/lib/dynamodb";
+import { getMemories, updateMemory } from "@/lib/cockroach";
 import { embed, cosineSimilarity } from "@/lib/embeddings";
 
 // POST /api/memories/natural-update

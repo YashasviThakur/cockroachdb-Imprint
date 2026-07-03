@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMemories, getOrCreateUser } from "@/lib/dynamodb";
+import { getMemories, getOrCreateUser } from "@/lib/cockroach";
 import crypto from "crypto";
 
 const SHARE_SECRET = process.env.SHARE_SECRET || process.env.ENCRYPTION_SECRET || "imprint-share-secret-2026";

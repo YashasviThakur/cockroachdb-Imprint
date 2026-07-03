@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrCreateUser, getMemories } from "@/lib/dynamodb";
+import { getOrCreateUser, getMemories } from "@/lib/cockroach";
 import { decryptApiKey } from "@/lib/crypto";
 import { requireOwner } from "@/lib/authz";
 

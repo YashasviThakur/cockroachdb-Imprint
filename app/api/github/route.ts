@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { saveMemory } from "@/lib/dynamodb";
+import { saveMemory } from "@/lib/cockroach";
 
 export async function POST(req: NextRequest) {
   try {

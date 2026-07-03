@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateMemory, deleteMemory, Topic } from "@/lib/dynamodb";
+import { updateMemory, deleteMemory, Topic } from "@/lib/cockroach";
 import { requireOwner } from "@/lib/authz";
 
 interface Params {

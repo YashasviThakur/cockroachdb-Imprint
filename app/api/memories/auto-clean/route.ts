@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMemoryPool, invalidateMemoryPool } from "@/lib/pool";
-import { updateMemory, deleteMemory } from "@/lib/dynamodb";
-import type { Memory } from "@/lib/dynamodb";
+import { updateMemory, deleteMemory } from "@/lib/cockroach";
+import type { Memory } from "@/lib/cockroach";
 import { cosineSimilarity } from "@/lib/embeddings";
 import { llmComplete } from "@/lib/llm";
 import { requireOwner } from "@/lib/authz";

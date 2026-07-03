@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMemoryPool, invalidateMemoryPool } from "@/lib/pool";
-import { updateMemory } from "@/lib/dynamodb";
+import { updateMemory } from "@/lib/cockroach";
 import { checkContradiction } from "@/lib/contradiction";
 import { requireOwnerOrAdminKey } from "@/lib/authz";
 

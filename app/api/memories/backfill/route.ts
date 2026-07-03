@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getMemories, updateMemory } from "@/lib/dynamodb";
+import { getMemories, updateMemory } from "@/lib/cockroach";
 import { checkContradiction } from "@/lib/contradiction";
 import { cosineSimilarity } from "@/lib/embeddings";
 import { requireOwnerOrAdminKey } from "@/lib/authz";

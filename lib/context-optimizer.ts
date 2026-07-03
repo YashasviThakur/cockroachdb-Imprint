@@ -1,4 +1,4 @@
-import { Memory } from "./dynamodb";
+import { Memory } from "./cockroach";
 import { scoreMemory } from "./rank";
 
 // Approximate token count — 4 chars ≈ 1 token (GPT-family heuristic)
